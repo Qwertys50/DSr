@@ -1,89 +1,83 @@
-function LoadFind(url)
-    local src = game:HttpGet(url)
-    return loadstring(src)()
-end
-
 local HttpService = game:GetService("HttpService")
 
-local signals =  LoadFind("https://raw.githubusercontent.com/Qwertys50/DSr/refs/heads/main/signals")
+local function LoadFind(url)
+    local ok, src = pcall(game.HttpGet, game, url)
+    assert(ok, "HttpGet failed: " .. tostring(src))
+    local fn, err = loadstring(src)
+    assert(fn, err)
+    return fn()
+end
 
-signals.new("ready")
-signals.new("onMessage")
+local signals = LoadFind("https://raw.githubusercontent.com/Qwertys50/DSr/refs/heads/main/signals")
+local readySig   = signals.new("ready")
+local messageSig = signals.new("onMessage")
 
-local last_seq = nil
+local GATEWAY = "wss://gateway.discord.gg/?v=10&encoding=json"
 
-local function startHeartbeat(socket, interval)
-    task.spawn(function()
-        task.wait(interval * 0.5)
-        while socket do
-            local ok = pcall(function()
-                socket:Send(HttpService:JSONEncode({
-                    op = 1,
-                    d = last_seq or HttpService:JSONDecode("null")
+local M = {}
+
+function M.start(token, props)
+    props = props or {os = "Windows", browser = "Discord Client", device = ""}
+    local seq = nil
+    local gen = 0
+
+    local function connect()
+        gen += 1
+        local my = gen
+
+        local ok, socket = pcall(WebSocket.connect, GATEWAY)
+        if not ok then
+            warn("WebSocket connect failed:", socket)
+            task.delay(5, connect)
+            return
+        end
+
+        local function send(str) pcall(function() socket:Send(str) end) end
+        local function heartbeat()
+            send('{"op":1,"d":' .. (seq and tostring(seq) or "null") .. '}')
+        end
+
+        socket.OnMessage:Connect(function(raw)
+            local okj, data = pcall(HttpService.JSONDecode, HttpService, raw)
+            if not okj or type(data) ~= "table" then return end
+            if data.s then seq = data.s end
+
+            if data.op == 10 then
+                local interval = data.d.heartbeat_interval / 1000
+                task.spawn(function()
+                    task.wait(interval * math.random())
+                    while gen == my do
+                        heartbeat()
+                        task.wait(interval)
+                    end
+                end)
+                send(HttpService:JSONEncode({
+                    op = 2,
+                    d = {token = token, capabilities = 8189, properties = props},
                 }))
-            end)
-            if not ok then
-                break
+            elseif data.op == 1 then
+                heartbeat()
+            elseif data.op == 0 then
+                if data.t == "READY" then
+                    readySig:Fire(data.d.user)
+                elseif data.t == "MESSAGE_CREATE" then
+                    messageSig:Fire(data.d)
+                end
+            elseif data.op == 7 then
+                pcall(function() socket:Close() end)
+            elseif data.op == 9 then
+                warn("Invalid session (op 9). Проверьте токен")
             end
-            task.wait(interval)
-        end
-    end)
-end
+        end)
 
-local function onMessage(socket, message, token)
-    local ok, data = pcall(function()
-        return HttpService:JSONDecode(message)
-    end)
-    if not ok then
-        return
-    end
-
-    if data.s then
-        last_seq = data.s
-    end
-
-    local op = data.op
-
-    if op == 10 then
-        local interval = data.d.heartbeat_interval / 1000
-        startHeartbeat(socket, interval)
-
-        local payload = {
-            op = 2,
-            d = {
-                token = token,
-                capabilities = 8189,
-                properties = {
-                    os = "Windows",
-                    browser = "Discord Client",
-                    device = "",
-                },
-            },
-        }
-
-        local encoded = HttpService:JSONEncode(payload)
-        socket:Send(encoded)
-
-    elseif op == 0 then
-        if data.t == "READY" then
-            signals.ready:Fire(data.d.user)
-        elseif data.t == "MESSAGE_CREATE" then
-            local msg = data.d
-            signals.onMessage:Fire(data.d)
-        end
-
-    elseif op == 9 then
-        warn("Invalid Session (op: 9) — проверьте токен")
-    end
-end
-
-return {
-    start = function(token)
-        local gatewayUrl = "wss://gateway.discord.gg/?v=10&encoding=json"
-
-        local socket = WebSocket.connect(gatewayUrl)
-        socket.OnMessage:Connect(function(message)
-            onMessage(socket, message, token)
+        socket.OnClose:Connect(function()
+            if gen == my then
+                task.delay(3, connect)
+            end
         end)
     end
-}
+
+    connect()
+end
+
+return M
