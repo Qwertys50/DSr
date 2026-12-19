@@ -26,4 +26,4 @@ type Channel = {
     recipients: { ChannelRecipient }?,
 }
 
-return Channel,
+return Channel
