@@ -1,4 +1,7 @@
-local function LoadFind(url)return loadstring(game:HttpGet(url))()end
+function LoadFind(url)
+    local src = game:HttpGet(url)
+    loadstring(src)()   -- BUG: result not returned
+end
 
 local HttpService = game:GetService("HttpService")
 
