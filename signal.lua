@@ -40,3 +40,4 @@ setmetatable(Signal, {
         return registry[key]
     end
 })
+return Signal
