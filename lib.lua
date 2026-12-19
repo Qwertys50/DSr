@@ -102,7 +102,7 @@ function ds_.Connect(token, on_websocket)
         local response = RequestToDiscord("/channels/"..tostring(user_id).."/messages?limit="..tostring(messages), token)
         if type(response) ~= "table" or not response.Success then return {} end
 
-        return HttpService:JSONEncode(response.Body)
+        return HttpService:JSONDecode(response.Body)
     end
 
     if on_websocket then
