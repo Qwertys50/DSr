@@ -4,6 +4,9 @@ Signal.__index = Signal
 local registry = {}
 
 local function createSignal(name)
+    if registry[name] then
+        return registry[name]
+    end
     local sig = setmetatable({
         _name = name,
         _connections = {}
@@ -26,10 +29,29 @@ function Signal:Connect(callback)
     }
 end
 
+function Signal:Once(callback)
+    local conn
+    conn = self:Connect(function(...)
+        conn.Disconnect()
+        callback(...)
+    end)
+    return conn
+end
+
 function Signal:Fire(...)
     for _, callback in ipairs(self._connections) do
         task.spawn(callback, ...)
     end
+end
+
+function Signal:Wait()
+    local thread = coroutine.running()
+    local conn
+    conn = self:Connect(function(...)
+        conn.Disconnect()
+        task.spawn(thread, ...)
+    end)
+    return coroutine.yield()
 end
 
 setmetatable(Signal, {
@@ -37,7 +59,11 @@ setmetatable(Signal, {
         if key == "new" then
             return createSignal
         end
+        if not registry[key] then
+            return createSignal(key)
+        end
         return registry[key]
     end
 })
+
 return Signal
