@@ -1,0 +1,111 @@
+function LoadFind(url)
+    local src = game:HttpGet(url)
+    return loadstring(src)()
+end
+local signals = LoadFind("https://raw.githubusercontent.com/Qwertys50/DSr/refs/heads/main/signals")
+
+local types = {
+    user = LoadFind("https://raw.githubusercontent.com/Qwertys50/DSr/refs/heads/main/types/user.lua"),
+}
+
+local HttpService = game:GetService("HttpService")
+
+local ds_  = {}
+
+local SUPER_PROPERTIES = {
+    os = "Windows",
+    browser = "Discord Client",
+    release_channel = "stable",
+    client_version = "1.0.9188",
+    os_version = "10.0.22000",
+    os_arch = "x64",
+    app_arch = "x64",
+    system_locale = "en-US",
+    has_client_mods = false,
+    browser_user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) discord/1.0.9188 Chrome/130.0.6723.191 Electron/33.4.0 Safari/537.36",
+    browser_version = "33.4.0",
+    os_sdk_version = "22000",
+    client_build_number = 387211,
+    native_build_number = 61181,
+    client_event_source = HttpService:JSONDecode("null"),
+}
+
+local function base64Encode(str)
+    local b64chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    local result = {}
+    local i = 1
+    while i <= #str do
+        local b1 = string.byte(str, i)
+        local b2 = string.byte(str, i + 1)
+        local b3 = string.byte(str, i + 2)
+        i = i + 3
+
+        local c1 = math.floor(b1 / 4)
+        local c2 = (b1 % 4) * 16 + (b2 and math.floor(b2 / 16) or 0)
+        local c3 = b2 and ((b2 % 16) * 4 + (b3 and math.floor(b3 / 64) or 0)) or 0
+        local c4 = b3 and (b3 % 64) or 0
+
+        result[#result + 1] = string.sub(b64chars, c1 + 1, c1 + 1)
+        result[#result + 1] = string.sub(b64chars, c2 + 1, c2 + 1)
+        result[#result + 1] = b2 and string.sub(b64chars, c3 + 1, c3 + 1) or "="
+        result[#result + 1] = b3 and string.sub(b64chars, c4 + 1, c4 + 1) or "="
+    end
+    return table.concat(result)
+end
+
+local X_SUPER_PROPERTIES = base64Encode(HttpService:JSONEncode(SUPER_PROPERTIES))
+local last_seq = nil
+
+local function RequestToDiscord(url, token)
+    return request({
+        Url = "https://discord.com/api/v10"..url,
+        Method = "GET",
+        Headers = {
+            ["Authorization"] = token,
+            ["X-Super-Properties"] = X_SUPER_PROPERTIES,
+            ["User-Agent"] = SUPER_PROPERTIES.browser_user_agent,
+            ["Accept-Language"] = "en-US",
+        },
+    })
+end
+
+function ds_.CheckAccount(token)
+    local response = RequestToDiscord("/users/@me", token)
+    if type(response) ~= "table" or not response.Success then return false, {} end
+
+    return true, HttpService:JSONDecode(response.Body)
+end
+
+function ds_.Connect(token)
+
+    local d__ = LoadFind("https://raw.githubusercontent.com/Qwertys50/DSr/refs/heads/main/discord_webhook_m.lua")
+    local q, info = ds_.CheckAccount(token)
+    if not q then warn("Token Invalid") return {error=401} end
+
+    local d = {user = info}
+
+    d.OnMessage = signals.new("onMessage")
+    d.Ready = signals.new("ready")
+    function d.GetChannels()
+
+        local response = RequestToDiscord("/users/@me/channels", token)
+        if type(response) ~= "table" or not response.Success then return false end
+        
+        local data = HttpService:JSONDecode(response.Body)
+        return data
+    end
+    task.spawn(function() d__.start(token, SUPER_PROPERTIES) end)
+
+    return d
+end
+
+function ds_.GetMy(token)
+
+    local response = RequestToDiscord("/v10/users/@me", token)
+    if type(response) ~= "table" or not response.Success then return false end
+
+    local data = HttpService:JSONDecode(response.Body)
+    return data
+end
+
+return ds_
