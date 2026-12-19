@@ -5,7 +5,7 @@ end
 
 local HttpService = game:GetService("HttpService")
 
-local signals =  LoadFind("https://raw.githubusercontent.com/Qwertys50/DSr/refs/heads/main/signal.lua")
+local signals =  LoadFind("https://raw.githubusercontent.com/Qwertys50/DSr/refs/heads/main/signals")
 
 signals.new("ready")
 signals.new("onMessage")
