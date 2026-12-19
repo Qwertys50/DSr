@@ -1,16 +1,13 @@
+local env = getgenv()
+if env.__DSR_SIGNALS then return env.__DSR_SIGNALS end
+
 local Signal = {}
 Signal.__index = Signal
-
 local registry = {}
 
-local function createSignal(name)
-    if registry[name] then
-        return registry[name]
-    end
-    local sig = setmetatable({
-        _name = name,
-        _connections = {}
-    }, Signal)
+function Signal.new(name)
+    if registry[name] then return registry[name] end
+    local sig = setmetatable({_name = name, _connections = {}}, Signal)
     registry[name] = sig
     return sig
 end
@@ -19,12 +16,8 @@ function Signal:Connect(callback)
     table.insert(self._connections, callback)
     return {
         Disconnect = function()
-            for i, cb in ipairs(self._connections) do
-                if cb == callback then
-                    table.remove(self._connections, i)
-                    break
-                end
-            end
+            local i = table.find(self._connections, callback)
+            if i then table.remove(self._connections, i) end
         end
     }
 end
@@ -39,8 +32,8 @@ function Signal:Once(callback)
 end
 
 function Signal:Fire(...)
-    for _, callback in ipairs(self._connections) do
-        task.spawn(callback, ...)
+    for _, cb in ipairs(table.clone(self._connections)) do
+        task.spawn(cb, ...)
     end
 end
 
@@ -54,16 +47,5 @@ function Signal:Wait()
     return coroutine.yield()
 end
 
-setmetatable(Signal, {
-    __index = function(_, key)
-        if key == "new" then
-            return createSignal
-        end
-        if not registry[key] then
-            return createSignal(key)
-        end
-        return registry[key]
-    end
-})
-
+env.__DSR_SIGNALS = Signal
 return Signal
