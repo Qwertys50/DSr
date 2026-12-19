@@ -1,6 +1,6 @@
 function LoadFind(url)
     local src = game:HttpGet(url)
-    loadstring(src)()   -- BUG: result not returned
+    return loadstring(src)()
 end
 
 local HttpService = game:GetService("HttpService")
