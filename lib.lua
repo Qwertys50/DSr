@@ -76,9 +76,9 @@ function ds_.CheckAccount(token)
     return true, HttpService:JSONDecode(response.Body)
 end
 
-function ds_.Connect(token)
+function ds_.Connect(token, on_websocket)
+    if on_websocket == nil then on_websocket = true end
 
-    local d__ = LoadFind("https://raw.githubusercontent.com/Qwertys50/DSr/refs/heads/main/discord_webhook_m.lua")
     local q, info = ds_.CheckAccount(token)
     if not q then warn("Token Invalid") return {error=401} end
 
@@ -94,8 +94,21 @@ function ds_.Connect(token)
         local data = HttpService:JSONDecode(response.Body)
         return data
     end
-    task.spawn(function() d__.start(token, SUPER_PROPERTIES) end)
 
+    
+    function d.GetMessages(user_id, messages)
+        if messages == nil then messages = 50 end
+
+        local response = RequestToDiscord("/channels/"..tostring(user_id).."/messages?limit="..tostring(messages), token)
+        if type(response) ~= "table" or not response.Success then return {} end
+
+        return HttpService:JSONEncode(response.Body)
+    end
+
+    if on_websocket then
+        local d__ = LoadFind("https://raw.githubusercontent.com/Qwertys50/DSr/refs/heads/main/discord_webhook_m.lua")
+        task.spawn(function() d__.start(token, SUPER_PROPERTIES) end)
+    end
     return d
 end
 
