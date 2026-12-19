@@ -51,7 +51,7 @@ local function onMessage(socket, message, token)
         local payload = {
             op = 2,
             d = {
-                token = TOKEN,
+                token = token,
                 capabilities = 8189,
                 properties = {
                     os = "Windows",
