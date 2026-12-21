@@ -20,6 +20,7 @@ local M = {}
 local friends = {}       -- [uid] = user_object
 local onlineFriends = {} -- [uid] = { user = ..., status = ..., activities = ..., client_status = ... }
 local lastPresence = {}  -- [uid] = string_key
+local offlineTimers = {} -- [uid] = thread
 
 -- Возвращает актуальную таблицу всех друзей и их текущих статусов
 function M.getFriends()
@@ -31,6 +32,10 @@ function M.start(token, props)
     local seq = nil
     local gen = 0
 
+    for _, timer in pairs(offlineTimers) do
+        pcall(task.cancel, timer)
+    end
+    table.clear(offlineTimers)
     table.clear(friends)
     table.clear(onlineFriends)
     table.clear(lastPresence)
@@ -44,15 +49,7 @@ function M.start(token, props)
         return status
     end
 
-    local function handlePresence(p)
-        local uid = (p.user and p.user.id) or p.user_id
-        if not uid or not friends[uid] then return end
-
-        -- Игнорируем пустые сбросы при смене трека от общих серверов
-        if p.processed_at_timestamp == 0 and p.status == "offline" and lastPresence[uid] then
-            return
-        end
-
+    local function applyPresence(uid, p)
         local userObj = p.user or friends[uid]
         local status = p.status or "offline"
         local activities = p.activities or {}
@@ -71,6 +68,28 @@ function M.start(token, props)
         if lastPresence[uid] ~= key then
             lastPresence[uid] = key
             presensUpdate:Fire(formatted)
+        end
+    end
+
+    local function handlePresence(p)
+        local uid = (p.user and p.user.id) or p.user_id
+        if not uid or not friends[uid] then return end
+
+        local status = p.status or "offline"
+
+        if status == "offline" then
+            if offlineTimers[uid] then return end
+            -- Ждём 1.5 сек: если это ложный сброс при смене трека, прилетит онлайн-пакет и отменит таймер
+            offlineTimers[uid] = task.delay(1.5, function()
+                offlineTimers[uid] = nil
+                applyPresence(uid, p)
+            end)
+        else
+            if offlineTimers[uid] then
+                pcall(task.cancel, offlineTimers[uid])
+                offlineTimers[uid] = nil
+            end
+            applyPresence(uid, p)
         end
     end
 
