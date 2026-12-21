@@ -22,6 +22,9 @@ function M.start(token, props)
     local seq = nil
     local gen = 0
 
+    local friendIds = {}
+    local lastPresence = {}
+
     local function connect()
         gen += 1
         local my = gen
@@ -60,11 +63,24 @@ function M.start(token, props)
                 heartbeat()
             elseif data.op == 0 then
                 if data.t == "READY" then
+                    for _, rel in ipairs(data.d.relationships or {}) do
+                        if rel.type == 1 then
+                            friendIds[rel.id] = true
+                        end
+                    end
                     readySig:Fire(data.d.user)
                 elseif data.t == "MESSAGE_CREATE" then
                     messageSig:Fire(data.d)
                 elseif data.t == "PRESENCE_UPDATE" then
-                    presensUpdate:Fire(data.d)
+                    local d = data.d
+                    local uid = d.user and d.user.id
+                    if uid and friendIds[uid] then
+                        local key = tostring(d.status) .. "|" .. HttpService:JSONEncode(d.activities or {})
+                        if lastPresence[uid] ~= key then
+                            lastPresence[uid] = key
+                            presensUpdate:Fire(d)
+                        end
+                    end
                 end
             elseif data.op == 7 then
                 pcall(function() socket:Close() end)
