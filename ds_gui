@@ -359,7 +359,7 @@ local messagesList = create("ScrollingFrame", chat, {
 create("UIListLayout", messagesList, {
 	Padding = UDim.new(0, 5),
 	SortOrder = Enum.SortOrder.LayoutOrder,
-	VerticalAlignment = Enum.VerticalAlignment.Bottom,
+	VerticalAlignment = Enum.VerticalAlignment.Top,
 })
 
 local messageCount = 0
