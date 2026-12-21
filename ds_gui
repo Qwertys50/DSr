@@ -1,0 +1,732 @@
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+
+local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+
+local PLACEHOLDER_IMAGE = "rbxasset://textures/ui/GuiImagePlaceholder.png"
+local FONT = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal)
+
+local ICON_ARROW_LEFT = "rbxassetid://80270643550653"
+local ICON_ARROW_RIGHT = "rbxassetid://77333940505597"
+
+local MESSAGE_AVATAR_SIZE = 35
+local MESSAGE_CONTENT_OFFSET = 45
+
+local SIDEBAR_COLLAPSED_SCALE = 0.083
+local EXPAND_FACTOR = 2.5
+local SIDEBAR_TWEEN = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+
+local MESSAGE_TWEEN = TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local MESSAGE_SLIDE = 15
+
+local function create(className, parent, props)
+	local instance = Instance.new(className)
+	for property, value in pairs(props or {}) do
+		instance[property] = value
+	end
+	instance.Parent = parent
+	return instance
+end
+
+local function addBlur(parent)
+	pcall(function()
+		Instance.new("UIBlur", parent)
+	end)
+end
+
+local function addCorner(parent, radius)
+	return create("UICorner", parent, radius and { CornerRadius = radius } or nil)
+end
+
+local function lerp(a, b, t)
+	return a + (b - a) * t
+end
+
+local screenGui = create("ScreenGui", playerGui, {
+	Name = "ChatGui",
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+})
+
+local window = create("Frame", screenGui, {
+	Name = "Window",
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	Position = UDim2.new(0.21324, 0, 0.18596, 0),
+	Size = UDim2.new(0.57226, 0, 0.50806, 0),
+})
+
+create("UIAspectRatioConstraint", window, {
+	AspectRatio = 1.29,
+	AspectType = Enum.AspectType.ScaleWithParentSize,
+})
+
+create("UISizeConstraint", window, {
+	MaxSize = Vector2.new(700, math.huge),
+})
+
+local menuButton = create("Frame", window, {
+	Name = "MenuButton",
+	BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+	BackgroundTransparency = 0.55,
+	BorderColor3 = Color3.fromRGB(0, 0, 0),
+	BorderSizePixel = 0,
+	Position = UDim2.new(0.09, 0, -0.071, 0),
+	Size = UDim2.new(0.03947, 0, 0.05092, 0),
+})
+addBlur(menuButton)
+addCorner(menuButton)
+
+create("ImageButton", menuButton, {
+	Name = "Icon",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+	BackgroundTransparency = 1,
+	BorderColor3 = Color3.fromRGB(0, 0, 0),
+	BorderSizePixel = 0,
+	Image = "rbxassetid://86654164984257",
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0.63636, 0, 0.63636, 0),
+})
+
+local menuButtonLeft = create("Frame", window, {
+	Name = "MenuButton",
+	BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+	BackgroundTransparency = 0.55,
+	BorderColor3 = Color3.fromRGB(0, 0, 0),
+	BorderSizePixel = 0,
+	Position = UDim2.new(0.048, 0, -0.071, 0),
+	Size = UDim2.new(0.03947, 0, 0.05092, 0),
+})
+addBlur(menuButtonLeft)
+addCorner(menuButtonLeft)
+
+local menuButtonIconLeft = create("ImageButton", menuButtonLeft, {
+	Name = "Icon",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+	BackgroundTransparency = 1,
+	BorderColor3 = Color3.fromRGB(0, 0, 0),
+	BorderSizePixel = 0,
+	Image = ICON_ARROW_LEFT,
+	Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0.63636, 0, 0.63636, 0),
+})
+
+local sidebar = create("Frame", window, {
+	Name = "Sidebar",
+	AnchorPoint = Vector2.new(1, 0),
+	BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+	BackgroundTransparency = 0.5,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+	Position = UDim2.new(0.13029, 0, 0, 0),
+	Size = UDim2.new(SIDEBAR_COLLAPSED_SCALE, 0, 1, 0),
+	ZIndex = 5,
+})
+addBlur(sidebar)
+addCorner(sidebar)
+
+local contactsList = create("ScrollingFrame", sidebar, {
+	Name = "Contacts",
+	Active = true,
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	ScrollBarThickness = 0,
+	Size = UDim2.new(1, 0, 1, 0),
+	ZIndex = 5,
+})
+
+create("UIListLayout", contactsList, {
+	HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+})
+
+create("UIPadding", contactsList, {
+	PaddingTop = UDim.new(0, 5),
+})
+
+local contacts = {}
+local contactCount = 0
+local sidebarExpanded = false
+
+local AVATAR_CENTER_X = 0.5
+local AVATAR_WIDTH = 0.64021
+local ROW_Y = 0.11111
+local ROW_HEIGHT = 0.77778
+local USERNAME_X_COLLAPSED = 0.96946
+local USERNAME_WIDTH_COLLAPSED = -0.07921
+
+local USERNAME_X_EXPANDED = 0.92
+local USERNAME_WIDTH_EXPANDED = EXPAND_FACTOR - 1.02
+
+local expandAlpha = create("NumberValue", screenGui, { Name = "SidebarAlpha", Value = 0 })
+local expandTween
+
+local function renderContact(contactData, alpha)
+	local ratio = 1 + (EXPAND_FACTOR - 1) * alpha
+
+	contactData.Avatar.Position = UDim2.new(AVATAR_CENTER_X / ratio, 0, ROW_Y, 0)
+	contactData.Avatar.Size = UDim2.new(AVATAR_WIDTH / ratio, 0, ROW_HEIGHT, 0)
+
+	local usernameX = lerp(USERNAME_X_COLLAPSED, USERNAME_X_EXPANDED, alpha)
+	local usernameWidth = lerp(USERNAME_WIDTH_COLLAPSED, USERNAME_WIDTH_EXPANDED, alpha)
+	contactData.Username.Position = UDim2.new(usernameX / ratio, 0, ROW_Y, 0)
+	contactData.Username.Size = UDim2.new(usernameWidth / ratio, 0, ROW_HEIGHT, 0)
+	contactData.Username.TextTransparency = 1 - alpha
+end
+
+local function renderSidebar(alpha)
+	local ratio = 1 + (EXPAND_FACTOR - 1) * alpha
+	sidebar.Size = UDim2.new(SIDEBAR_COLLAPSED_SCALE * ratio, 0, 1, 0)
+
+	for _, contactData in ipairs(contacts) do
+		renderContact(contactData, alpha)
+	end
+end
+
+expandAlpha.Changed:Connect(renderSidebar)
+
+local function setSidebarExpanded(expanded)
+	if sidebarExpanded == expanded then
+		return
+	end
+	sidebarExpanded = expanded
+
+	menuButtonIconLeft.Image = expanded and ICON_ARROW_RIGHT or ICON_ARROW_LEFT
+
+	if expandTween then
+		expandTween:Cancel()
+	end
+	expandTween = TweenService:Create(expandAlpha, SIDEBAR_TWEEN, { Value = expanded and 1 or 0 })
+	expandTween:Play()
+end
+
+local lastToggle = 0
+local function onToggleInput(input)
+	if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+		return
+	end
+	if os.clock() - lastToggle < 0.1 then
+		return
+	end
+	lastToggle = os.clock()
+	setSidebarExpanded(not sidebarExpanded)
+end
+
+menuButtonLeft.InputBegan:Connect(onToggleInput)
+menuButtonIconLeft.InputBegan:Connect(onToggleInput)
+
+local function createContact(options)
+	options = options or {}
+
+	local username = options.Username or "Unknown"
+	local avatar = options.Avatar or PLACEHOLDER_IMAGE
+
+	contactCount += 1
+
+	local contactFrame = create("Frame", contactsList, {
+		Name = "Contact_" .. username,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		LayoutOrder = contactCount,
+		Size = UDim2.new(1, 0, 0.08813, 0),
+		ZIndex = 5,
+	})
+
+	local avatarImage = create("ImageLabel", contactFrame, {
+		Name = "Avatar",
+		AnchorPoint = Vector2.new(0.5, 0),
+		BorderSizePixel = 0,
+		Image = avatar,
+		Position = UDim2.new(0.5, 0, 0.11111, 0),
+		Size = UDim2.new(0.64021, 0, 0.77778, 0),
+		ZIndex = 6,
+	})
+	addCorner(avatarImage, UDim.new(0, 50))
+
+	local usernameLabel = create("TextLabel", contactFrame, {
+		Name = "Username",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		FontFace = FONT,
+		Position = UDim2.new(0.96946, 0, 0.11111, 0),
+		Size = UDim2.new(-0.07921, 0, 0.77778, 0),
+		Text = username,
+		TextColor3 = Color3.fromRGB(184, 184, 184),
+		TextSize = 14,
+		TextTransparency = 1,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 6,
+	})
+
+	local button = create("TextButton", contactFrame, {
+		Name = "Button",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 1, 0),
+		Text = "",
+		ZIndex = 7,
+	})
+	if options.OnClick then
+		button.Activated:Connect(function()
+			options.OnClick(options)
+		end)
+	end
+
+	local contactData = {
+		Frame = contactFrame,
+		Avatar = avatarImage,
+		Username = usernameLabel,
+	}
+	table.insert(contacts, contactData)
+
+	renderContact(contactData, expandAlpha.Value)
+
+	return contactData
+end
+
+local chat = create("Frame", window, {
+	Name = "Chat",
+	Visible = false,
+	BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+	BackgroundTransparency = 0.5,
+	BorderSizePixel = 0,
+	Position = UDim2.new(0.15242, 0, 0, 0),
+	Size = UDim2.new(0.84758, 0, 1, 0),
+})
+addBlur(chat)
+addCorner(chat)
+
+local inputFrame = create("Frame", chat, {
+	Name = "Input",
+	BackgroundColor3 = Color3.fromRGB(67, 67, 67),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	Position = UDim2.new(0.02193, 0, 0.90361, 0),
+	Size = UDim2.new(0.95468, 0, 0.08233, 0),
+})
+addCorner(inputFrame)
+addBlur(inputFrame)
+
+create("UIStroke", inputFrame, {
+	Color = Color3.fromRGB(161, 161, 161),
+	Thickness = 2.2,
+})
+
+local inputBox = create("TextBox", inputFrame, {
+	Name = "TextBox",
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ClearTextOnFocus = false,
+	CursorPosition = -1,
+	FontFace = FONT,
+	PlaceholderColor3 = Color3.fromRGB(180, 180, 180),
+	PlaceholderText = "Написать qwertys50",
+	Position = UDim2.new(0.01692, 0, 0, 0),
+	Size = UDim2.new(0.91543, 0, 0.99344, 0),
+	Text = "",
+	TextColor3 = Color3.fromRGB(255, 255, 255),
+	TextSize = 13,
+	TextXAlignment = Enum.TextXAlignment.Left,
+})
+create("UIPadding", inputBox, {
+	PaddingLeft = UDim.new(0, 10),
+})
+
+local sendButton = create("ImageButton", inputFrame, {
+	Name = "SendButton",
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	Image = "rbxassetid://80798504893714",
+	Position = UDim2.new(0.92661, 0, 0.09532, 0),
+	Size = UDim2.new(0.06307, 0, 0.7996, 0),
+})
+
+local messagesList = create("ScrollingFrame", chat, {
+	Name = "Messages",
+	Active = true,
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	Position = UDim2.new(0.02153, 0, 0.02943, 0),
+	ScrollBarThickness = 6,
+	Size = UDim2.new(0.97792, 0, 0.86128, 0),
+})
+
+create("UIListLayout", messagesList, {
+	Padding = UDim.new(0, 5),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	VerticalAlignment = Enum.VerticalAlignment.Bottom,
+})
+
+local messageCount = 0
+
+local function fadeInMessage(root)
+	for _, object in ipairs(root:GetDescendants()) do
+		local goal = {}
+
+		if object:IsA("TextLabel") then
+			goal.TextTransparency = object.TextTransparency
+			object.TextTransparency = 1
+		elseif object:IsA("ImageLabel") then
+			goal.ImageTransparency = object.ImageTransparency
+			object.ImageTransparency = 1
+		end
+
+		if object:IsA("GuiObject") and object.BackgroundTransparency < 1 then
+			goal.BackgroundTransparency = object.BackgroundTransparency
+			object.BackgroundTransparency = 1
+		end
+
+		if next(goal) then
+			TweenService:Create(object, MESSAGE_TWEEN, goal):Play()
+		end
+	end
+end
+
+local function slideInMessage(...)
+	for _, object in ipairs({ ... }) do
+		local target = object.Position
+		object.Position = target - UDim2.fromOffset(MESSAGE_SLIDE, 0)
+		TweenService:Create(object, MESSAGE_TWEEN, { Position = target }):Play()
+	end
+end
+
+local function createMessage(options)
+	options = options or {}
+
+	local username = options.Username or "Qwertys"
+	local text = options.Text or ""
+	local timeText = options.Time or os.date("%H:%M")
+	local badge = options.Badge
+	local avatar = options.Avatar or PLACEHOLDER_IMAGE
+
+	messageCount += 1
+
+	local message = create("Frame", messagesList, {
+		Name = "Message_" .. messageCount,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		LayoutOrder = messageCount,
+		Size = UDim2.new(1, 0, 0, 0),
+	})
+
+	local avatarImage = create("ImageLabel", message, {
+		Name = "Avatar",
+		BorderSizePixel = 0,
+		Image = avatar,
+		Size = UDim2.new(0, MESSAGE_AVATAR_SIZE, 0, MESSAGE_AVATAR_SIZE),
+	})
+	addCorner(avatarImage, UDim.new(0, 50))
+
+	local header = create("Frame", message, {
+		Name = "Header",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.new(0, MESSAGE_CONTENT_OFFSET, 0, 0),
+		Size = UDim2.new(1, -MESSAGE_CONTENT_OFFSET, 0, 20),
+	})
+
+	create("UIListLayout", header, {
+		FillDirection = Enum.FillDirection.Horizontal,
+		Padding = UDim.new(0, 6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+	})
+
+	create("TextLabel", header, {
+		Name = "Username",
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		FontFace = FONT,
+		LayoutOrder = 1,
+		Size = UDim2.new(0, 0, 1, 0),
+		Text = username,
+		TextColor3 = Color3.fromRGB(255, 255, 255),
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	})
+
+	if badge then
+		local badgeFrame = create("Frame", header, {
+			Name = "Badge",
+			AutomaticSize = Enum.AutomaticSize.X,
+			BackgroundColor3 = Color3.fromRGB(139, 139, 139),
+			BorderSizePixel = 0,
+			LayoutOrder = 2,
+			Size = UDim2.new(0, 0, 0, 16),
+		})
+		addCorner(badgeFrame, UDim.new(0, 4))
+
+		create("UIListLayout", badgeFrame, {
+			FillDirection = Enum.FillDirection.Horizontal,
+			Padding = UDim.new(0, 4),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+		})
+		create("UIPadding", badgeFrame, {
+			PaddingLeft = UDim.new(0, 4),
+			PaddingRight = UDim.new(0, 4),
+		})
+
+		local badgeIcon = create("ImageLabel", badgeFrame, {
+			Name = "Icon",
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Image = PLACEHOLDER_IMAGE,
+			LayoutOrder = 1,
+			Size = UDim2.new(0, 10, 0, 10),
+		})
+		addCorner(badgeIcon, UDim.new(0, 50))
+
+		create("TextLabel", badgeFrame, {
+			Name = "Text",
+			AutomaticSize = Enum.AutomaticSize.X,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			FontFace = FONT,
+			LayoutOrder = 2,
+			Size = UDim2.new(0, 0, 1, 0),
+			Text = badge,
+			TextColor3 = Color3.fromRGB(255, 255, 255),
+			TextSize = 14,
+		})
+	end
+
+	create("TextLabel", header, {
+		Name = "Time",
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		FontFace = FONT,
+		LayoutOrder = 3,
+		Size = UDim2.new(0, 0, 1, 0),
+		Text = timeText,
+		TextColor3 = Color3.fromRGB(194, 194, 194),
+		TextSize = 14,
+	})
+
+	local messageText = create("TextLabel", message, {
+		Name = "Text",
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		FontFace = FONT,
+		Position = UDim2.new(0, MESSAGE_CONTENT_OFFSET, 0, 22),
+		Size = UDim2.new(1, -MESSAGE_CONTENT_OFFSET, 0, 0),
+		Text = text,
+		TextColor3 = Color3.fromRGB(255, 255, 255),
+		TextSize = 14,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+	})
+
+	fadeInMessage(message)
+	slideInMessage(avatarImage, header, messageText)
+
+	task.defer(function()
+		messagesList.CanvasPosition = Vector2.new(0, messagesList.AbsoluteCanvasSize.Y)
+	end)
+
+	return message
+end
+
+local welcome = create("Frame", window, {
+	Name = "Welcome",
+	BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+	BackgroundTransparency = 0.5,
+	BorderSizePixel = 0,
+	Position = UDim2.new(0.15242, 0, 0, 0),
+	Size = UDim2.new(0.84758, 0, 1, 0),
+})
+addBlur(welcome)
+addCorner(welcome)
+
+local onlineLabel = create("TextLabel", welcome, {
+	Name = "Online",
+	AutomaticSize = Enum.AutomaticSize.Y,
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	FontFace = FONT,
+	Position = UDim2.new(0, 11, 0, 16),
+	Size = UDim2.new(1, -45, 0, 0),
+	Text = "В сети - 0",
+	TextColor3 = Color3.fromRGB(255, 255, 255),
+	TextSize = 14,
+	TextWrapped = true,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
+})
+
+local welcomeMessages = create("ScrollingFrame", welcome, {
+	Name = "Messages",
+	Active = true,
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	CanvasSize = UDim2.new(0, 0, 0, 0),
+	Position = UDim2.new(0.02153, 0, 0.08044, 0),
+	ScrollBarThickness = 6,
+	Size = UDim2.new(0.95818, 0, 0.8809, 0),
+})
+
+create("UIListLayout", welcomeMessages, {
+	Padding = UDim.new(0, 5),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+})
+
+local function setOnlineCount(count)
+	onlineLabel.Text = "В сети - " .. tostring(count)
+end
+
+local welcomeMessageCount = 0
+
+local function createWelcomeMessage(options)
+	options = options or {}
+
+	local username = options.Username or "Qwertys"
+	local text = options.Text or ""
+	local badge = options.Badge
+	local avatar = options.Avatar or PLACEHOLDER_IMAGE
+
+	welcomeMessageCount += 1
+
+	local message = create("Frame", welcomeMessages, {
+		Name = "Message_" .. welcomeMessageCount,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		LayoutOrder = welcomeMessageCount,
+		Size = UDim2.new(1, 0, 0, 0),
+	})
+
+	local avatarImage = create("ImageLabel", message, {
+		Name = "Avatar",
+		BorderSizePixel = 0,
+		Image = avatar,
+		Size = UDim2.new(0, MESSAGE_AVATAR_SIZE, 0, MESSAGE_AVATAR_SIZE),
+	})
+	addCorner(avatarImage, UDim.new(0, 50))
+
+	local header = create("Frame", message, {
+		Name = "Header",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.new(0, MESSAGE_CONTENT_OFFSET, 0, 0),
+		Size = UDim2.new(1, -MESSAGE_CONTENT_OFFSET, 0, 20),
+	})
+
+	create("UIListLayout", header, {
+		FillDirection = Enum.FillDirection.Horizontal,
+		Padding = UDim.new(0, 6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+	})
+
+	create("TextLabel", header, {
+		Name = "Username",
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		FontFace = FONT,
+		LayoutOrder = 1,
+		Size = UDim2.new(0, 0, 1, 0),
+		Text = username,
+		TextColor3 = Color3.fromRGB(255, 255, 255),
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	})
+
+	if badge then
+		local badgeFrame = create("Frame", header, {
+			Name = "Badge",
+			AutomaticSize = Enum.AutomaticSize.X,
+			BackgroundColor3 = Color3.fromRGB(139, 139, 139),
+			BorderSizePixel = 0,
+			LayoutOrder = 2,
+			Size = UDim2.new(0, 0, 0, 16),
+		})
+		addCorner(badgeFrame, UDim.new(0, 4))
+
+		create("UIListLayout", badgeFrame, {
+			FillDirection = Enum.FillDirection.Horizontal,
+			Padding = UDim.new(0, 4),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+		})
+		create("UIPadding", badgeFrame, {
+			PaddingLeft = UDim.new(0, 4),
+			PaddingRight = UDim.new(0, 4),
+		})
+
+		local badgeIcon = create("ImageLabel", badgeFrame, {
+			Name = "Icon",
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Image = PLACEHOLDER_IMAGE,
+			LayoutOrder = 1,
+			Size = UDim2.new(0, 10, 0, 10),
+		})
+		addCorner(badgeIcon, UDim.new(0, 50))
+
+		create("TextLabel", badgeFrame, {
+			Name = "Text",
+			AutomaticSize = Enum.AutomaticSize.X,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			FontFace = FONT,
+			LayoutOrder = 2,
+			Size = UDim2.new(0, 0, 1, 0),
+			Text = badge,
+			TextColor3 = Color3.fromRGB(255, 255, 255),
+			TextSize = 14,
+		})
+	end
+
+	local messageText = create("TextLabel", message, {
+		Name = "Text",
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		FontFace = FONT,
+		Position = UDim2.new(0, MESSAGE_CONTENT_OFFSET, 0, 22),
+		Size = UDim2.new(1, -MESSAGE_CONTENT_OFFSET, 0, 0),
+		Text = text,
+		TextColor3 = Color3.fromRGB(202, 202, 202),
+		TextSize = 14,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+	})
+
+	fadeInMessage(message)
+	slideInMessage(avatarImage, header, messageText)
+
+	task.defer(function()
+		welcomeMessages.CanvasPosition = Vector2.new(0, welcomeMessages.AbsoluteCanvasSize.Y)
+	end)
+
+	return message
+end
+
+local function showPanel(panel)
+	welcome.Visible = (panel == welcome)
+	chat.Visible = (panel == chat)
+end
+
+return {
+	ScreenGui = screenGui,
+	createMessage = createMessage,
+	createContact = createContact,
+	createWelcomeMessage = createWelcomeMessage,
+	setOnlineCount = setOnlineCount,
+	showPanel = showPanel,
+	Panels = { Welcome = welcome, Chat = chat },
+  Sender = {btn = sendButton, input = inputBox}
+}
