@@ -20,7 +20,7 @@ local M = {}
 local friendIds = {}
 local presenceMap = {}
 
-function M.getOnlineFriends()
+local function buildOnlineList()
     local list = {}
     for uid, p in pairs(presenceMap) do
         if friendIds[uid] and p.status and p.status ~= "offline" then
@@ -33,7 +33,12 @@ function M.getOnlineFriends()
             })
         end
     end
+    table.sort(list, function(a, b) return a.id < b.id end)
     return list
+end
+
+function M.getOnlineFriends()
+    return buildOnlineList()
 end
 
 function M.start(token, props)
@@ -86,7 +91,6 @@ function M.start(token, props)
                             friendIds[rel.id] = true
                         end
                     end
-
                     for _, p in ipairs(data.d.presences or {}) do
                         local uid = p.user and p.user.id
                         if uid then
@@ -99,6 +103,7 @@ function M.start(token, props)
                         end
                     end
                     readySig:Fire(data.d.user)
+                    presensUpdate:Fire(buildOnlineList())
                 elseif data.t == "MESSAGE_CREATE" then
                     messageSig:Fire(data.d)
                 elseif data.t == "PRESENCE_UPDATE" then
@@ -112,7 +117,7 @@ function M.start(token, props)
                             user = d.user,
                         }
                     end
-                    presensUpdate:Fire(d) -- эвент не меняем
+                    presensUpdate:Fire(buildOnlineList())
                 end
             elseif data.op == 7 then
                 pcall(function() socket:Close() end)
