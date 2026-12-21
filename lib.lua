@@ -106,6 +106,15 @@ function ds_.Connect(token, on_websocket)
         return HttpService:JSONDecode(response.Body)
     end
 
+    function d.GetAvatarUserUrl(user_id)
+        local response = RequestToDiscord("/users/"..user_id.."/profile", token)
+        if type(response) ~= "table" or not response.Success then return {} end
+
+        local json_ = HttpService:JSONDecode(response.Body)
+
+        return "https://cdn.discordapp.com/avatars/"..user_id.."/"..json_.user.avatar..".png?size=1024
+    end
+
     if on_websocket then
         local d__ = LoadFind("https://raw.githubusercontent.com/Qwertys50/DSr/refs/heads/main/discord_webhook_m.lua")
         task.spawn(function() d__.start(token, SUPER_PROPERTIES) end)
