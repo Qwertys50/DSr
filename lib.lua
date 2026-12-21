@@ -106,13 +106,29 @@ function ds_.Connect(token, on_websocket)
         return HttpService:JSONDecode(response.Body)
     end
 
-    function d.GetAvatarUserUrl(user_id)
+    function d.GetInfoUser(user_id)
         local response = RequestToDiscord("/users/"..user_id.."/profile", token)
         if type(response) ~= "table" or not response.Success then return {} end
-
+    
+        return HttpService:JSONDecode(response.Body)
+    end
+    
+    function d.GetAvatarUserUrl(user_or_id)
+        if type(user_or_id) == "table" then
+            local user = user_or_id.user
+            if not user or not user.id or not user.avatar then return "" end
+            return "https://cdn.discordapp.com/avatars/"..user.id.."/"..user.avatar..".png?size=1024"
+        end
+    
+        local response = RequestToDiscord("/users/"..user_or_id.."/profile", token)
+        if type(response) ~= "table" or not response.Success then return "" end
+    
         local json_ = HttpService:JSONDecode(response.Body)
-
-        return "https://cdn.discordapp.com/avatars/"..user_id.."/"..json_.user.avatar..".png?size=1024"
+        local user = json_.user
+        if not user or not user.id then return "" end
+        if not user.avatar then return "https://github.com/Qwertys50/DSr/blob/main/images.png?raw=true" end
+    
+        return "https://cdn.discordapp.com/avatars/"..user.id.."/"..user.avatar..".png?size=1024"
     end
 
     if on_websocket then
