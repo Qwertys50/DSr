@@ -17,13 +17,29 @@ local GATEWAY = "wss://gateway.discord.gg/?v=10&encoding=json"
 
 local M = {}
 
+local friendIds = {}
+local presenceMap = {}
+
+function M.getOnlineFriends()
+    local list = {}
+    for uid, p in pairs(presenceMap) do
+        if friendIds[uid] and p.status and p.status ~= "offline" then
+            table.insert(list, {
+                id = uid,
+                status = p.status,
+                activities = p.activities,
+                client_status = p.client_status,
+                user = p.user,
+            })
+        end
+    end
+    return list
+end
+
 function M.start(token, props)
     props = props or {os = "Windows", browser = "Discord Client", device = ""}
     local seq = nil
     local gen = 0
-
-    local friendIds = {}
-    local lastPresence = {}
 
     local function connect()
         gen += 1
@@ -63,9 +79,23 @@ function M.start(token, props)
                 heartbeat()
             elseif data.op == 0 then
                 if data.t == "READY" then
+                    friendIds = {}
+                    presenceMap = {}
                     for _, rel in ipairs(data.d.relationships or {}) do
                         if rel.type == 1 then
                             friendIds[rel.id] = true
+                        end
+                    end
+
+                    for _, p in ipairs(data.d.presences or {}) do
+                        local uid = p.user and p.user.id
+                        if uid then
+                            presenceMap[uid] = {
+                                status = p.status,
+                                activities = p.activities,
+                                client_status = p.client_status,
+                                user = p.user,
+                            }
                         end
                     end
                     readySig:Fire(data.d.user)
@@ -74,13 +104,15 @@ function M.start(token, props)
                 elseif data.t == "PRESENCE_UPDATE" then
                     local d = data.d
                     local uid = d.user and d.user.id
-                    if uid and friendIds[uid] then
-                        local key = tostring(d.status) .. "|" .. HttpService:JSONEncode(d.activities or {})
-                        if lastPresence[uid] ~= key then
-                            lastPresence[uid] = key
-                            presensUpdate:Fire(d)
-                        end
+                    if uid then
+                        presenceMap[uid] = {
+                            status = d.status,
+                            activities = d.activities,
+                            client_status = d.client_status,
+                            user = d.user,
+                        }
                     end
+                    presensUpdate:Fire(d) -- эвент не меняем
                 end
             elseif data.op == 7 then
                 pcall(function() socket:Close() end)
