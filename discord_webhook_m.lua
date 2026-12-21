@@ -11,6 +11,7 @@ end
 local signals = LoadFind("https://raw.githubusercontent.com/Qwertys50/DSr/refs/heads/main/signals")
 local readySig   = signals.new("ready")
 local messageSig = signals.new("onMessage")
+local presensUpdate = signals.new("presensUpdate")
 
 local GATEWAY = "wss://gateway.discord.gg/?v=10&encoding=json"
 
@@ -62,6 +63,8 @@ function M.start(token, props)
                     readySig:Fire(data.d.user)
                 elseif data.t == "MESSAGE_CREATE" then
                     messageSig:Fire(data.d)
+                elseif data.t == "PRESENCE_UPDATE" then
+                    presensUpdate:Fire(data.d)
                 end
             elseif data.op == 7 then
                 pcall(function() socket:Close() end)
