@@ -8,7 +8,7 @@ local function LoadFind(url)
     return fn()
 end
 
-local signals = LoadFind("https://githubusercontent.com")
+local signals = LoadFind("https://raw.githubusercontent.com/Qwertys50/DSr/refs/heads/main/signals")
 local readySig      = signals.new("ready")
 local messageSig    = signals.new("onMessage")
 local presensUpdate = signals.new("presensUpdate")
