@@ -9,42 +9,42 @@ local function LoadFind(url)
 end
 
 local signals = LoadFind("https://raw.githubusercontent.com/Qwertys50/DSr/refs/heads/main/signals")
-local readySig   = signals.new("ready")
-local messageSig = signals.new("onMessage")
+local readySig      = signals.new("ready")
+local messageSig    = signals.new("onMessage")
 local presensUpdate = signals.new("presensUpdate")
 
 local GATEWAY = "wss://gateway.discord.gg/?v=10&encoding=json"
 
 local M = {}
 
-local friendIds = {}
-local presenceMap = {}
-
-local function buildOnlineList()
-    local list = {}
-    for uid, p in pairs(presenceMap) do
-        if friendIds[uid] and p.status and p.status ~= "offline" then
-            table.insert(list, {
-                id = uid,
-                status = p.status,
-                activities = p.activities,
-                client_status = p.client_status,
-                user = p.user,
-            })
-        end
-    end
-    table.sort(list, function(a, b) return a.id < b.id end)
-    return list
-end
-
-function M.getOnlineFriends()
-    return buildOnlineList()
-end
-
 function M.start(token, props)
     props = props or {os = "Windows", browser = "Discord Client", device = ""}
     local seq = nil
     local gen = 0
+
+    local friends = {}      -- [id] = user_data
+    local lastPresence = {} -- [id] = string_key
+
+    local function makePresenceKey(p)
+        local status = tostring(p.status or "offline")
+        local act = p.activities and p.activities[1]
+        if act then
+            return string.format("%s|%s|%s|%s", status, tostring(act.name), tostring(act.details), tostring(act.state))
+        end
+        return status
+    end
+
+    local function handlePresence(p)
+        local uid = (p.user and p.user.id) or p.user_id
+        if not uid or not friends[uid] then return end
+
+        local key = makePresenceKey(p)
+        if lastPresence[uid] ~= key then
+            lastPresence[uid] = key
+            p.user = p.user or friends[uid]
+            presensUpdate:Fire(p)
+        end
+    end
 
     local function connect()
         gen += 1
@@ -78,46 +78,40 @@ function M.start(token, props)
                 end)
                 send(HttpService:JSONEncode({
                     op = 2,
-                    d = {token = token, capabilities = 8189, properties = props},
+                    d = {
+                        token = token,
+                        capabilities = 16381,
+                        properties = props
+                    },
                 }))
             elseif data.op == 1 then
                 heartbeat()
             elseif data.op == 0 then
                 if data.t == "READY" then
-                    friendIds = {}
-                    presenceMap = {}
                     for _, rel in ipairs(data.d.relationships or {}) do
                         if rel.type == 1 then
-                            friendIds[rel.id] = true
+                            local u = rel.user or {id = rel.id}
+                            friends[u.id] = u
                         end
                     end
+
                     for _, p in ipairs(data.d.presences or {}) do
-                        local uid = p.user and p.user.id
-                        if uid then
-                            presenceMap[uid] = {
-                                status = p.status,
-                                activities = p.activities,
-                                client_status = p.client_status,
-                                user = p.user,
-                            }
+                        handlePresence(p)
+                    end
+
+                    if data.d.merged_presences and data.d.merged_presences.friends then
+                        for _, p in ipairs(data.d.merged_presences.friends) do
+                            handlePresence(p)
                         end
                     end
+
                     readySig:Fire(data.d.user)
-                    presensUpdate:Fire(buildOnlineList())
+
                 elseif data.t == "MESSAGE_CREATE" then
                     messageSig:Fire(data.d)
+
                 elseif data.t == "PRESENCE_UPDATE" then
-                    local d = data.d
-                    local uid = d.user and d.user.id
-                    if uid then
-                        presenceMap[uid] = {
-                            status = d.status,
-                            activities = d.activities,
-                            client_status = d.client_status,
-                            user = d.user,
-                        }
-                    end
-                    presensUpdate:Fire(buildOnlineList())
+                    handlePresence(data.d)
                 end
             elseif data.op == 7 then
                 pcall(function() socket:Close() end)
