@@ -86,6 +86,7 @@ function ds_.Connect(token, on_websocket)
 
     d.OnMessage = signals.new("onMessage")
     d.Ready = signals.new("ready")
+    d.PresensUpdate = signals.new("presensUpdate")
     function d.GetChannels()
 
         local response = RequestToDiscord("/users/@me/channels", token)
