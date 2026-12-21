@@ -112,7 +112,7 @@ function ds_.Connect(token, on_websocket)
 
         local json_ = HttpService:JSONDecode(response.Body)
 
-        return "https://cdn.discordapp.com/avatars/"..user_id.."/"..json_.user.avatar..".png?size=1024
+        return "https://cdn.discordapp.com/avatars/"..user_id.."/"..json_.user.avatar..".png?size=1024"
     end
 
     if on_websocket then
