@@ -31,6 +31,15 @@ function M.start(token, props)
     props = props or {os = "Windows", browser = "Discord Client", device = ""}
     local seq = nil
     local gen = 0
+    local current = nil
+
+    -- закрываем сокет прошлого запуска, чтобы события не двоились
+    local env = getgenv()
+    if env.__DSR_STOP then env.__DSR_STOP() end
+    env.__DSR_STOP = function()
+        gen = -1
+        if current then pcall(function() current:Close() end) end
+    end
 
     for _, timer in pairs(offlineTimers) do
         pcall(task.cancel, timer)
@@ -50,7 +59,7 @@ function M.start(token, props)
     end
 
     local function applyPresence(uid, p)
-        local userObj = p.user or friends[uid]
+        local userObj = friends[uid] or p.user
         local status = p.status or "offline"
         local activities = p.activities or {}
         local clientStatus = p.client_status or {}
@@ -93,7 +102,50 @@ function M.start(token, props)
         end
     end
 
+    local BATCH = 50
+    local stamp = 0      -- номер живого обновления
+    local liveStamp = {} -- [uid] = номер последнего PRESENCE_UPDATE
+
+    -- Разбирает список в своём потоке и порциями отдаёт кадр игре.
+    -- Живые обновления, пришедшие позже, старыми данными не затираются.
+    local function processSnapshot(list, my)
+        local started = stamp
+        task.spawn(function()
+            for i, p in ipairs(list) do
+                if gen ~= my then return end
+                local uid = (p.user and p.user.id) or p.user_id
+                if uid and (liveStamp[uid] or 0) <= started then
+                    handlePresence(p)
+                end
+                if i % BATCH == 0 then task.wait() end
+            end
+        end)
+    end
+
+    -- Подписки на серверы идут с паузой: у шлюза есть лимит на отправку
+    local function subscribeGuilds(guilds, send, my)
+        task.spawn(function()
+            for _, guild in ipairs(guilds) do
+                if gen ~= my then return end
+                if guild.id then
+                    send(HttpService:JSONEncode({
+                        op = 14,
+                        d = {
+                            guild_id = guild.id,
+                            typing = true,
+                            threads = true,
+                            activities = true,
+                            members = {}
+                        }
+                    }))
+                    task.wait(0.6)
+                end
+            end
+        end)
+    end
+
     local function connect()
+        if gen < 0 then return end
         gen += 1
         local my = gen
 
@@ -103,6 +155,8 @@ function M.start(token, props)
             task.delay(5, connect)
             return
         end
+
+        current = socket
 
         local function send(str)
             pcall(function() socket:Send(str) end)
@@ -141,10 +195,17 @@ function M.start(token, props)
 
             elseif data.op == 0 then
                 if data.t == "READY" then
+                    -- Discord может прислать пользователей отдельным списком
+                    local users = {}
+                    for _, u in ipairs(data.d.users or {}) do
+                        users[u.id] = u
+                    end
+
                     -- 1. Собираем всех друзей (type == 1)
                     for _, rel in ipairs(data.d.relationships or {}) do
                         if rel.type == 1 then
-                            local u = rel.user or {id = rel.id}
+                            local uid = rel.user_id or rel.id
+                            local u = rel.user or users[uid] or {id = uid}
                             friends[u.id] = u
                             onlineFriends[u.id] = {
                                 user = u,
@@ -155,60 +216,52 @@ function M.start(token, props)
                         end
                     end
 
-                    -- 2. Читаем начальные статусы из READY
-                    for _, p in ipairs(data.d.presences or {}) do
-                        handlePresence(p)
-                    end
-                    if data.d.merged_presences and data.d.merged_presences.friends then
-                        for _, p in ipairs(data.d.merged_presences.friends) do
-                            handlePresence(p)
-                        end
-                    end
-
-                    -- 3. Подписываемся на общие серверы для получения остальных статусов
-                    for _, guild in ipairs(data.d.guilds or {}) do
-                        if guild.id then
-                            send(HttpService:JSONEncode({
-                                op = 14,
-                                d = {
-                                    guild_id = guild.id,
-                                    typing = true,
-                                    threads = true,
-                                    activities = true,
-                                    members = {}
-                                }
-                            }))
-                        end
-                    end
-
+                    -- 2. Сразу сообщаем о готовности, контакты грузятся параллельно
                     readySig:Fire(data.d.user)
+
+                    -- 3. Начальные статусы
+                    processSnapshot(data.d.presences or {}, my)
+                    if data.d.merged_presences then
+                        processSnapshot(data.d.merged_presences.friends or {}, my)
+                    end
+
+                    -- 4. Подписки на общие серверы
+                    subscribeGuilds(data.d.guilds or {}, send, my)
 
                 elseif data.t == "READY_SUPPLEMENTAL" then
                     -- Основной список онлайн-друзей в клиентском Gateway приходит здесь
-                    if data.d.merged_presences then
-                        for _, p in ipairs(data.d.merged_presences.friends or {}) do
-                            handlePresence(p)
+                    local merged = data.d.merged_presences
+                    if merged then
+                        local all = {}
+                        for _, p in ipairs(merged.friends or {}) do
+                            table.insert(all, p)
                         end
-                        for _, guildPresences in ipairs(data.d.merged_presences.guilds or {}) do
+                        for _, guildPresences in ipairs(merged.guilds or {}) do
                             for _, p in ipairs(guildPresences) do
-                                handlePresence(p)
+                                table.insert(all, p)
                             end
                         end
+                        processSnapshot(all, my)
                     end
 
                 elseif data.t == "GUILD_MEMBER_LIST_UPDATE" then
                     -- Статусы участников, пришедшие после отправки op: 14
+                    local all = {}
                     for _, opItem in ipairs(data.d.ops or {}) do
-                        if opItem.items then
-                            for _, item in ipairs(opItem.items) do
-                                if item.member and item.member.presence then
-                                    handlePresence(item.member.presence)
-                                end
+                        for _, item in ipairs(opItem.items or {}) do
+                            if item.member and item.member.presence then
+                                table.insert(all, item.member.presence)
                             end
                         end
                     end
+                    processSnapshot(all, my)
 
                 elseif data.t == "PRESENCE_UPDATE" then
+                    local uid = (data.d.user and data.d.user.id) or data.d.user_id
+                    if uid then
+                        stamp += 1
+                        liveStamp[uid] = stamp
+                    end
                     handlePresence(data.d)
 
                 elseif data.t == "MESSAGE_CREATE" then
@@ -219,7 +272,9 @@ function M.start(token, props)
                 pcall(function() socket:Close() end)
 
             elseif data.op == 9 then
-                warn("Invalid session (op 9). Проверьте токен")
+                warn("Invalid session (op 9), переподключаюсь")
+                seq = nil
+                pcall(function() socket:Close() end)
             end
         end)
 
