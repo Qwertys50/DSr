@@ -100,7 +100,7 @@ function ds_.Connect(token, on_websocket)
     function d.GetMessages(user_id, messages)
         if messages == nil then messages = 50 end
 
-        local response = RequestToDiscord("/channels/"..tostring(user_id).."/messages?limit="..tostring(messages), token)
+        local response = RequestToDiscord("/channels/"..user_id.."/messages?limit="..tostring(messages), token)
         if type(response) ~= "table" or not response.Success then return {} end
 
         return HttpService:JSONDecode(response.Body)
@@ -112,11 +112,60 @@ function ds_.Connect(token, on_websocket)
     
         return HttpService:JSONDecode(response.Body)
     end
+
+    local function generateNonce()
+        local discordEpoch = 1420070400000
+        local nowMs = math.floor(DateTime.now().UnixTimestampMillis)
+        local diff = nowMs - discordEpoch
+        
+        local high = bit32.rshift(diff, 10)
+        local low = bit32.lshift(bit32.band(diff, 0x3FF), 22) + math.random(0, 4194303)
+        
+        local result = ""
+        local h, l = high, low
+        while h > 0 or l > 0 do
+            local remH = h % 10
+            h = math.floor(h / 10)
+            local tempL = remH * 4294967296 + l
+            local digit = tempL % 10
+            l = math.floor(tempL / 10)
+            result = tostring(digit) .. result
+        end
+        
+        return result
+    end
+
+
+    function d.SendMessage(user_id, text)
+        local payload = {
+            mobile_network_type = "unknown",
+            content = tostring(text),
+            nonce = generateNonce(),
+            tts = false,
+            flags = 0
+        }
+
+        local response = request({
+            Url = "https://discord.com/api/v10/channels/" .. tostring(user_id) .. "/messages",
+            Method = "POST",
+            Headers = {
+                ["Authorization"] = token,
+                ["Content-Type"] = "application/json",
+                ["X-Super-Properties"] = X_SUPER_PROPERTIES,
+                ["User-Agent"] = SUPER_PROPERTIES.browser_user_agent,
+                ["Accept-Language"] = "en-US",
+            },
+            Body = HttpService:JSONEncode(payload)
+        })
+
+        return response.Body
+    end
     
     function d.GetAvatarUserUrl(user_or_id)
         if type(user_or_id) == "table" then
+
             local user = user_or_id.user
-            if not user or not user.id or not user.avatar then return "" end
+            if not user or not user.id or not user.avatar then return "https://github.com/Qwertys50/DSr/blob/main/images.png?raw=true" end
             return "https://cdn.discordapp.com/avatars/"..user.id.."/"..user.avatar..".png?size=1024"
         end
     
@@ -125,8 +174,7 @@ function ds_.Connect(token, on_websocket)
     
         local json_ = HttpService:JSONDecode(response.Body)
         local user = json_.user
-        if not user or not user.id then return "" end
-        if not user.avatar then return "https://github.com/Qwertys50/DSr/blob/main/images.png?raw=true" end
+        if not user or not user.id or not not user.avatar then return "https://github.com/Qwertys50/DSr/blob/main/images.png?raw=true" end
     
         return "https://cdn.discordapp.com/avatars/"..user.id.."/"..user.avatar..".png?size=1024"
     end
